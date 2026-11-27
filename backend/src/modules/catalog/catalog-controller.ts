@@ -10,6 +10,7 @@ import {
   createProductBodySchema,
   documentsQuerySchema,
   idParamSchema,
+  orderValidationBodySchema,
   productsQuerySchema,
   simpleListQuerySchema,
   skuParamSchema,
@@ -26,11 +27,18 @@ import {
   warrantyUpdateBodySchema,
 } from './catalog-schema';
 import * as catalogService from './catalog-service';
+import * as orderValidationService from './order-validation-service';
 
 export async function listProducts(req: Request, res: Response): Promise<void> {
   const query = productsQuerySchema.parse(req.query);
   const { items, total } = await catalogService.listProducts(query);
   sendSuccess(res, items, buildMeta(query.page, query.pageSize, total));
+}
+
+export async function validateOrderItems(req: Request, res: Response): Promise<void> {
+  const input = orderValidationBodySchema.parse(req.body);
+  const items = await orderValidationService.validateOrderItems(input);
+  sendSuccess(res, { items });
 }
 
 export async function getProductById(req: Request, res: Response): Promise<void> {

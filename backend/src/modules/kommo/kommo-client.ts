@@ -161,6 +161,158 @@ async function fetchPage(
 
   throw new HttpError(502, 'No se pudo consultar Kommo.', 'KOMMO_UNREACHABLE');
 }
+export interface KommoLeadDto {
+  id: number;
+  name?: string;
+  status_id?: number;
+  pipeline_id?: number;
+  responsible_user_id?: number;
+  updated_at?: number;
+}
+
+interface KommoNoteDto {
+  id?: number | string;
+}
+
+interface KommoNotesResponse {
+  _embedded?: { notes?: KommoNoteDto[] };
+}
+
+interface KommoRequestOptions {
+  notFound?: { message: string; code: string };
+}
+
+async function requestKommo<T>(
+  method: 'GET' | 'POST',
+  url: string,
+  body: unknown | undefined,
+  options?: KommoRequestOptions
+): Promise<T | null> {
+  const { token } = requireConfig();
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: controller.signal,
+      });
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      const retryAfter = Number(response.headers.get('retry-after'));
+      const retryAfterMs =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 10_000)
+          : null;
+      const parsed = (await response.json().catch(() => null)) as T | null;
+
+      if (response.status === 401 || response.status === 403) {
+        throw new HttpError(
+          502,
+          'Kommo rechazó el token o la integración no tiene permisos para operar leads.',
+          'KOMMO_UNAUTHORIZED'
+        );
+      }
+
+      if (response.status === 404 && options?.notFound) {
+        throw new HttpError(404, options.notFound.message, options.notFound.code);
+      }
+
+      if (response.status === 429 || response.status >= 500) {
+        if (attempt < MAX_RETRIES) {
+          const delay = retryAfterMs ?? RETRY_BASE_MS * 2 ** attempt;
+          await sleep(delay);
+          continue;
+        }
+        throw new HttpError(
+          502,
+          `Kommo respondió con estado ${response.status}.`,
+          'KOMMO_API_ERROR'
+        );
+      }
+
+      if (!response.ok) {
+        throw new HttpError(
+          502,
+          `Kommo respondió con estado ${response.status}.`,
+          'KOMMO_API_ERROR'
+        );
+      }
+
+      return parsed;
+    } catch (error) {
+      if (error instanceof HttpError) {
+        throw error;
+      }
+      if (attempt < MAX_RETRIES) {
+        await sleep(RETRY_BASE_MS * 2 ** attempt);
+        continue;
+      }
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new HttpError(504, 'Tiempo de espera agotado consultando Kommo.', 'KOMMO_TIMEOUT');
+      }
+      throw new HttpError(502, 'No se pudo conectar con la API de Kommo.', 'KOMMO_UNREACHABLE');
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  throw new HttpError(502, 'No se pudo consultar Kommo.', 'KOMMO_UNREACHABLE');
+}
+
+export async function fetchKommoLeadById(id: number): Promise<KommoLeadDto> {
+  const { baseUrl } = requireConfig();
+  const data = await requestKommo<KommoLeadDto>(
+    'GET',
+    `${baseUrl}/api/v4/leads/${id}`,
+    undefined,
+    {
+      notFound: {
+        message: 'Lead de Kommo no encontrado.',
+        code: 'KOMMO_LEAD_NOT_FOUND',
+      },
+    }
+  );
+
+  if (!data || typeof data.id !== 'number') {
+    throw new HttpError(502, 'Kommo devolvió un Lead inválido.', 'KOMMO_API_ERROR');
+  }
+
+  return data;
+}
+
+export async function addKommoLeadNote(
+  id: number,
+  text: string
+): Promise<{ noteId: string | null }> {
+  const { baseUrl } = requireConfig();
+  const data = await requestKommo<KommoNotesResponse>(
+    'POST',
+    `${baseUrl}/api/v4/leads/${id}/notes`,
+    [{ note_type: 'common', params: { text } }],
+    {
+      notFound: {
+        message: 'Lead de Kommo no encontrado.',
+        code: 'KOMMO_LEAD_NOT_FOUND',
+      },
+    }
+  );
+
+  const note = data?._embedded?.notes?.[0];
+  return { noteId: note?.id !== undefined ? String(note.id) : null };
+}
+
 export async function fetchAllKommoTemplates(): Promise<KommoTemplateDto[]> {
   requireConfig();
 

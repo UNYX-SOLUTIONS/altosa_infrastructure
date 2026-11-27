@@ -238,7 +238,7 @@ ERP Unyx (administración, aprobación y UI)
    └──► Meta Catalog (canal WhatsApp, vía Altosa)
 ```
 
-- **Contifico** conserva el histórico y es la referencia de stock. **Altosa** administra el catálogo, ejecuta el sync y escribe de vuelta los campos soportados: nombre, descripción comercial, categoría/línea, estado activo y precio/descripción de la variante principal. El ERP solo envía la operación a Altosa.
+- **Contifico** conserva el histórico y es la referencia de stock. **Altosa** administra el catálogo, ejecuta el sync y escribe de vuelta los campos soportados: nombre, `descripcion_contifico`, categoría/línea, estado activo y precio de la variante principal. La `descripcion` comercial de Altosa no se envía a Contifico. El ERP solo envía la operación a Altosa.
 - **Stock**: lo sincroniza Altosa desde Contifico; no se edita desde el ERP.
 - **Imagen/thumbnail**: la API de Contifico no permite escribirla; se guarda en local/Altosa y el sync **preserva la imagen del ERP** si ya existe. La imagen de Contifico solo se usa para productos/variantes nuevos que no tengan una.
 - **Variantes extra**: se crean en Altosa; Contifico no las conoce (limitación de su API). El SKU de una variante mapeada a Contifico está bloqueado en Altosa/ERP; se cambia en Contifico o se quita el mapeo.
@@ -249,7 +249,7 @@ ERP Unyx (administración, aprobación y UI)
 - **Mapeo manual vs sync**: `meta_mapping_locked = true` marca un mapeo hecho desde la UI o con backfill. El sync y el backfill omiten esas variantes (salvo `--force` en el backfill). Asignar o quitar desde la UI deja la variante bloqueada; "Restaurar sync automático" la desbloquea y deja `meta_retailer_id = NULL`.
 - **Keywords**: se editan en el ERP y se guardan en `products.palabras_clave` (arreglo JSON en texto). La búsqueda de Altosa (`catalog-service`) y el workflow n8n `ALTOSA TOOL - BUSCAR PRODUCTOS` las usan para encontrar sinónimos comerciales (ej. `coworking`, `oficina`, `sillón`). Están en `products`, no en `product_variants`.
 - **Precio/IVA de variante**: `variant_price_iva.sql` migra `product_variants.precio_usd` a `NUMERIC(14,4)` y agrega `porcentaje_iva SMALLINT NOT NULL DEFAULT 15`. Además crea las columnas generadas `iva_usd` y `precio_con_iva` (`ROUND(precio_usd * porcentaje_iva/100, 4)` y `precio_usd + iva_usd`), que se recalculan solas al cambiar el precio o el IVA. `precio_usd` sigue siendo el subtotal sin IVA que se envía a Contifico; `precio_con_iva` es el valor para clientes, para la IA y para Meta (`meta-feed-service.ts` y `meta-service.ts` publican el precio con IVA). El wrapper `scripts/apply-variant-price-iva-migration.sh` lo aplica en `install.sh`/`update.sh`; el ERP envía el IVA por variante y Altosa lo propaga como `porcentaje_iva` al producto plano de Contifico. El borrado definitivo (`DELETE ?permanent=true`) solo se permite para ítems anulados sin mapeos a Contifico/Meta.
-- **Descripción para Contifico**: `variant_descripcion_contifico.sql` agrega `product_variants.descripcion_contifico` (vacía por defecto). `descripcion` sigue siendo la descripción comercial usada por IA/catálogo y no se envía a Contifico. Wrapper: `scripts/apply-variant-descripcion-contifico-migration.sh`, enlazado en `install.sh`/`update.sh`/reset/healthcheck.
+- **Descripción para Contifico**: `variant_descripcion_contifico.sql` agrega `product_variants.descripcion_contifico` (vacía por defecto). `descripcion` sigue siendo la descripción comercial usada por IA/catálogo y no se envía a Contifico. Contifico ignora `""` y `null` al actualizar, por eso el campo vacío se traduce a un espacio (`" "`) para limpiar visualmente la descripción. Wrapper: `scripts/apply-variant-descripcion-contifico-migration.sh`, enlazado en `install.sh`/`update.sh`/reset/healthcheck.
 - **Categorías nuevas en Contifico**: se crean con `tipo_producto=PROD`, `cuenta_venta` y `cuenta_inventario`. Los IDs se toman de `CONTIFICO_CUENTA_VENTA`/`CONTIFICO_CUENTA_INVENTARIO`; si no están en `.env`, se heredan de una categoría existente que ya opere. La API v1 solo persiste `cuenta_venta` (ignora `cuenta_inventario`, verificado contra Contifico); esa cuenta debe completarse en la UI si se requiere. Si ya existe una categoría con el mismo nombre pero sin cuenta de venta, no se reutiliza: se crea una nueva habilitada y se registra un warning para limpiar la antigua.
 - **Subcategoría/taxonomía**: el ERP puede moverla; el sync la propaga a Altosa con `updateTaxonomy` solo cuando cambia explícitamente, y el sync masivo de Contifico no la pisa. La migración `taxonomy_admin.sql` agrega `is_active`, `is_system`, `sort_order`. Altosa normaliza toda categoría entrante a la taxonomía:
   - Categorías visibles: `Sillas`, `Taburetes`, `Bases`, `Mesas`.
@@ -264,8 +264,8 @@ ERP Unyx (administración, aprobación y UI)
 | Campo | Se edita en | Write-back / efecto |
 |---|---|---|
 | SKU producto / variante principal | Contifico | Bloqueado en Altosa/ERP; el sync lo refleja |
-| Nombre, descripción comercial, categoría/línea, estado | ERP | Altosa → `PATCH /producto/{id}` en Contifico |
-| Precio y descripción de la variante principal | ERP | Altosa → `PATCH /producto/{id}` (`pvp1`, `descripcion`) |
+| Nombre, `descripcion_contifico`, categoría/línea, estado | ERP | Altosa → `PATCH /producto/{id}` en Contifico. El push masivo conserva el estado actual |
+| Precio y `descripcion_contifico` de la variante principal | ERP | Altosa → `PATCH /producto/{id}` (`pvp1`, `descripcion`) |
 | Stock | Contifico | Solo lectura en el ERP; se refleja en Altosa |
 | Imagen/thumbnail | ERP/local + Altosa | Contifico es read-only; el sync preserva la imagen del ERP |
 | Variantes extra | ERP/local + Altosa | No se crean en Contifico (limitación API) |
