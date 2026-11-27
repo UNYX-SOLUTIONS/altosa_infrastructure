@@ -5,7 +5,10 @@ import {
   addKommoLeadNote,
   fetchAllKommoTemplates,
   fetchKommoLeadById,
+  fetchKommoLeadContacts,
   isKommoConfigured,
+  searchKommoLeads,
+  type KommoContactDto,
   type KommoTemplateDto,
 } from './kommo-client';
 import type { KommoLeadStatusBody } from './kommo-schema';
@@ -42,6 +45,53 @@ export interface KommoLeadNotificationResult {
   leadId: number;
   noted: boolean;
   noteId: string | null;
+}
+
+export interface KommoLeadSearchItem {
+  id: number;
+  code: string;
+  name: string | null;
+  price: number | null;
+  statusId: number | null;
+  pipelineId: number | null;
+  responsibleUserId: number | null;
+  updatedAt: string | null;
+}
+
+function mapLeadSummary(lead: {
+  id: number;
+  name?: string;
+  price?: number;
+  status_id?: number;
+  pipeline_id?: number;
+  responsible_user_id?: number;
+  updated_at?: number;
+}): KommoLeadSearchItem {
+  return {
+    id: lead.id,
+    code: `#${lead.id}`,
+    name: lead.name?.trim() || null,
+    price: lead.price ?? null,
+    statusId: lead.status_id ?? null,
+    pipelineId: lead.pipeline_id ?? null,
+    responsibleUserId: lead.responsible_user_id ?? null,
+    updatedAt:
+      lead.updated_at !== undefined
+        ? new Date(lead.updated_at * 1000).toISOString()
+        : null,
+  };
+}
+
+export async function searchLeads(
+  query: string,
+  limit = 20
+): Promise<KommoLeadSearchItem[]> {
+  const leads = await searchKommoLeads(query, limit);
+  return leads.map(mapLeadSummary);
+}
+
+export async function getLeadContacts(id: number): Promise<KommoContactDto[]> {
+  return fetchKommoLeadContacts(id);
 }
 
 export async function getLeadById(id: number): Promise<KommoLeadItem> {

@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { sendSuccess } from '../../utils/api-response';
 import {
   kommoLeadIdParamSchema,
+  kommoLeadSearchQuerySchema,
   kommoLeadStatusBodySchema,
   kommoTemplatesQuerySchema,
 } from './kommo-schema';
@@ -16,6 +17,18 @@ export async function listTemplates(req: Request, res: Response): Promise<void> 
 export async function syncTemplates(_req: Request, res: Response): Promise<void> {
   const result = await kommoService.syncTemplates();
   sendSuccess(res, result);
+}
+
+export async function searchLeads(req: Request, res: Response): Promise<void> {
+  const { query, limit } = kommoLeadSearchQuerySchema.parse(req.query);
+  const items = await kommoService.searchLeads(query, limit);
+  sendSuccess(res, { items });
+}
+
+export async function getLeadContacts(req: Request, res: Response): Promise<void> {
+  const { id } = kommoLeadIdParamSchema.parse(req.params);
+  const items = await kommoService.getLeadContacts(id);
+  sendSuccess(res, { items });
 }
 
 export async function getLead(req: Request, res: Response): Promise<void> {
