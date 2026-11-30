@@ -171,6 +171,9 @@ bash ./scripts/apply-variant-price-iva-migration.sh
 log "Aplicando migración de descripción exclusiva para Contifico"
 bash ./scripts/apply-variant-descripcion-contifico-migration.sh
 
+log "Aplicando migración de seguimientos (followups)"
+bash ./scripts/apply-followups-migration.sh
+
 log "Construyendo y levantando servicios"
 docker compose up -d --build
 
