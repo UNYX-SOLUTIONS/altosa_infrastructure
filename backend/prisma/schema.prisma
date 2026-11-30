@@ -13,6 +13,8 @@
 //   `product_variants.meta_mapping_locked` (mapeo manual que el sync no debe
 //   sobrescribir) se crean con `prisma/sql/meta_retailer_id.sql` mediante
 //   `scripts/apply-meta-retailer-migration.sh`.
+// - `followups` (seguimientos programados de n8n) se crea con
+//   `prisma/sql/altosa_followups.sql` (SQL idempotente aplicado por el despliegue).
 
 generator client {
   provider      = "prisma-client-js"
@@ -234,4 +236,20 @@ model Documento {
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("documents")
+}
+
+model Followup {
+  id        BigInt   @id @default(autoincrement())
+  leadId    BigInt   @map("lead_id")
+  motivo    String   @db.Text
+  status    String   @default("pending") @db.Text
+  dueAt     DateTime @default(now()) @map("due_at") @db.Timestamptz(6)
+  attempts  Int      @default(0)
+  lastError String?  @map("last_error") @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, dueAt], map: "followups_due_idx")
+  @@index([leadId, status], map: "followups_lead_status_idx")
+  @@map("followups")
 }

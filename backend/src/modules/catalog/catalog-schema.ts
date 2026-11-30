@@ -65,6 +65,20 @@ export const productsQuerySchema = z.object({
     .transform((value) => value === 'true'),
 });
 
+export const orderValidationBodySchema = z.object({
+  items: z
+    .array(
+      z.object({
+        sku: z.string().trim().min(1).max(120),
+        quantity: z.coerce.number().positive().max(1_000_000),
+      })
+    )
+    .min(1)
+    .max(200),
+});
+
+export type OrderValidationBody = z.infer<typeof orderValidationBodySchema>;
+
 export const documentsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(50),

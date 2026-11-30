@@ -8,6 +8,7 @@ catalogRouter.post('/sync/products', asyncHandler(catalogController.syncProducts
 catalogRouter.post('/sync/products/deactivate', asyncHandler(catalogController.deactivateProducts));
 
 catalogRouter.get('/products', asyncHandler(catalogController.listProducts));
+catalogRouter.post('/products/validate-order', asyncHandler(catalogController.validateOrderItems));
 catalogRouter.get('/products/sku/:sku', asyncHandler(catalogController.getProductBySku));
 catalogRouter.get('/products/:id', asyncHandler(catalogController.getProductById));
 catalogRouter.post('/products', asyncHandler(catalogController.createProduct));
