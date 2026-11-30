@@ -115,6 +115,19 @@ else
 fi
 echo
 
+echo "--- followups (n8n) ---"
+FOLLOWUPS_TABLE="$(docker exec altosa-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT to_regclass('public.followups');")"
+FOLLOWUPS_COLUMNS="$(docker exec altosa-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='followups' AND column_name IN ('id','lead_id','motivo','status','due_at','attempts','last_error','created_at','updated_at');")"
+FOLLOWUPS_INDEXES="$(docker exec altosa-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename='followups' AND indexname IN ('followups_one_open_per_lead','followups_due_idx','followups_lead_status_idx');")"
+FOLLOWUPS_PARTIAL="$(docker exec altosa-postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='followups' AND indexname='followups_one_open_per_lead';")"
+if [ -n "$FOLLOWUPS_TABLE" ] && [ "$FOLLOWUPS_COLUMNS" = "9" ] && [ "$FOLLOWUPS_INDEXES" = "3" ] && printf '%s' "$FOLLOWUPS_PARTIAL" | grep -q '^CREATE UNIQUE INDEX' && printf '%s' "$FOLLOWUPS_PARTIAL" | grep -qi 'WHERE' && printf '%s' "$FOLLOWUPS_PARTIAL" | grep -qi 'pending' && printf '%s' "$FOLLOWUPS_PARTIAL" | grep -qi 'active'; then
+  echo "OK: $FOLLOWUPS_TABLE + 9 columnas + 3 índices (incluye índice parcial único)"
+else
+  echo "ERROR: falta followups o sus índices (ejecuta scripts/apply-followups-migration.sh)" >&2
+  exit 1
+fi
+echo
+
 echo "--- Contifico ---"
 if docker exec altosa-api node -e 'fetch("http://127.0.0.1:4100/api/v1/contifico/status",{headers:{"x-api-key":process.env.API_KEY}}).then(r=>r.json()).then(b=>{console.log(JSON.stringify(b.data));process.exit(b.data&&b.data.configured?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})'; then
   echo "OK: Contifico configurado en Altosa"

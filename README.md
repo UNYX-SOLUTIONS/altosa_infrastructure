@@ -359,6 +359,15 @@ Hay dos caminos; hay que elegir uno:
 5. Configura `META_ACCESS_TOKEN` en el `.env` de Altosa y corre el mapeo en dry-run; revisa el CSV y aplica.
 6. Instala los cron (abajo) cuando el reporte esté limpio.
 
+### Seguimientos programados (n8n)
+
+La tabla `public.followups` (SQL idempotente `backend/prisma/sql/altosa_followups.sql`) la consumen ALTOSA 06, ALTOSA TOOL - PROGRAMAR SEGUIMIENTO y 03Y. La API no lee ni escribe esta tabla.
+
+- `install.sh` y `update.sh` la aplican con `scripts/apply-followups-migration.sh`; `healthcheck.sh` valida la tabla y sus tres índices.
+- `followups_one_open_per_lead` es un índice parcial único (`status IN ('pending','active')`) que permite un solo seguimiento abierto por lead y es obligatorio para el `ON CONFLICT` que usa ALTOSA TOOL.
+- El rol de Postgres que usa n8n necesita `SELECT, INSERT y UPDATE` sobre `followups` y `USAGE, SELECT` sobre la secuencia `followups_id_seq` (sin esto, el `INSERT` falla por permisos de secuencia). No necesita DDL.
+- Los workflows y el bot de Kommo viven en n8n/Kommo, no en este repositorio.
+
 ### Programación recomendada (VPS)
 
 Los scripts de Altosa se ejecutan dentro del contenedor; el wrapper de Contifico ahora vive en el VPS de Altosa:
@@ -395,7 +404,7 @@ Los scripts de Altosa se ejecutan dentro del contenedor; el wrapper de Contifico
 - [ ] **n8n / Meta**: reemplazar `META_VERIFY_TOKEN` y `META_APP_SECRET` (los placeholders del workflow desactivan la validación de firma). Sin esto, cualquiera puede inyectar pedidos falsos al webhook.
 - [ ] **n8n**: guardar el token de Meta en la credencial (nunca en el JSON del workflow). Usar token permanente de System User y rotarlo si se expone.
 - [ ] **n8n**: path de webhooks no adivinable (sufijo aleatorio) y, si Kommo lo permite, header secreto; el webhook de Kommo no tiene firma nativa.
-- [ ] **Postgres**: crear un rol de solo lectura para n8n (`GRANT SELECT` sobre products, product_variants, kommo_templates, subcategories, categories). n8n no necesita escribir en la BD.
+- [ ] **Postgres**: rol de n8n con `SELECT` sobre products, product_variants, kommo_templates, subcategories y categories; `SELECT, INSERT y UPDATE` sobre `followups` (seguimientos) y `USAGE, SELECT` sobre la secuencia `followups_id_seq`. No necesita DDL.
 - [ ] **pgAdmin**: no exponerlo a Internet sin allowlist de IP; es un panel de administración de la BD completa.
 - [ ] **API**: mantener `altosa-api` solo en la red `altosa_backend`, rotar `ALTOSA_API_KEY` y usar HTTPS vía Traefik. El API nunca debe publicar el puerto 4100.
 - [ ] **Migraciones**: nunca `prisma migrate`; solo los SQL idempotentes de `prisma/sql/` (los aplica `install.sh`/`update.sh` **antes** de arrancar la API).
