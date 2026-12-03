@@ -172,7 +172,8 @@ El contenedor solo expone el puerto 4100 dentro de `altosa_backend`; el acceso
 público va por Traefik en `ALTOSA_PUBLIC_DOMAIN` (HTTPS) y requiere `x-api-key`.
 La ruta `/uploads` es pública para servir las imágenes de variantes.
 
-- Endpoints: `/health` (sin key) y `/api/v1/{products, products/:id, products/sku/:sku, categories, catalogs, locations, warranties, documents, meta/catalog/search, meta/catalog/item}`.
+- Endpoints: `/health` (sin key) y `/api/v1/{products, products/:id, products/sku/:sku, products/validate-order, categories, catalogs, locations, warranties, documents, meta/catalog/search, meta/catalog/item, kommo/leads/search, kommo/leads/:id, kommo/leads/:id/contacts}`.
+- Pedidos (tenant Altosa): `POST /api/v1/products/validate-order` valida precio/stock/IVA por SKU; `GET /api/v1/kommo/leads/search` y `/leads/:id/contacts` alimentan el flujo de pedidos; `POST /api/v1/kommo/leads/:id/status` agrega la nota de estado. El consumidor es el BFF del ERP; no aplica a nuevos tenants.
 - Sincronización desde Contifico/ERP: `POST /api/v1/sync/products` (upsert idempotente por SKU de variante, máx. 100 ítems por lote). Ver `docs/integracion-contifico.md` en el repo del ERP.
 - Reconciliación: `POST /api/v1/sync/products/deactivate` con `{ skus: [...] }` (máx. 500); desactiva variantes y el producto si se queda sin variantes activas.
 - Seed offline desde un export del ERP: `pnpm seed:products -- data/contifico-products.json` (procesa en lotes de 100 y aplica `deactivateSkus` si viene en el export).
